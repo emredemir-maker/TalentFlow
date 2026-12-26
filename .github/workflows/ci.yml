@@ -194,7 +194,8 @@ jobs:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
         with:
-          node-version: '20'
+          # firebase-tools 16 Node 22+ istiyor (26 Ara 2026: Node 20'de emülatör açılmadı).
+          node-version: '22'
           cache: 'npm'
       - uses: actions/setup-java@v6
         with:
@@ -320,7 +321,8 @@ jobs:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
         with:
-          node-version: '20'
+          # firebase-tools 16 Node 22+ istiyor (26 Ara 2026: Node 20'de emülatör açılmadı).
+          node-version: '22'
           cache: 'npm'
       # The Firebase Auth + Firestore emulators are JVM processes.
       # Without Java the `firebase emulators:exec` command fails to

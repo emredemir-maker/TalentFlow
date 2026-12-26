@@ -43,7 +43,8 @@ jobs:
 
       - uses: actions/setup-node@v7
         with:
-          node-version: '20'
+          # firebase-tools 16 Node 22+ istiyor (26 Ara 2026: Node 20'de emülatör açılmadı).
+          node-version: '22'
           cache: npm
 
       - name: Demo proje kimliği
