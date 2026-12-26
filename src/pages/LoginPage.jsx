@@ -1,9 +1,14 @@
 // src/pages/LoginPage.jsx
+import ForgotPassword from '../components/ForgotPassword';
 import { useState, useEffect } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { IS_DEMO, DEMO_LOGIN, HAS_DEMO_LOGIN } from '../utils/demoMode';
 import { LogIn, AlertCircle, CheckCircle, Loader2, User, Mail, Lock, Sparkles, ArrowRight, Zap, Brain, BarChart3, Clock } from 'lucide-react';
 import TalentInnLogo from '../components/TalentInnLogo';
+
+// Giriş denemesi sırasında App yükleme ekranı gösterip bu sayfayı söküyor; yazılan adres kaybolmasın, yoksa yanlış
+// şifreden sonra "Şifremi unuttum" adresi yeniden sorar.
+let lastEmail = '';
 
 export default function LoginPage() {
     const { loginWithGoogle, loginWithEmail, registerWithEmail, loading, error } = useAuth();
@@ -13,7 +18,8 @@ export default function LoginPage() {
     // kopyalaması gerekmiyor: paylaşılan hesabın bilgileri yapı zamanında
     // gömülüyor ve tek tıkla giriliyor. Üretimde bu sabitler boş olduğu için
     // form bugünkü gibi boş açılıyor.
-    const [email, setEmail] = useState(HAS_DEMO_LOGIN ? DEMO_LOGIN.email : '');
+    const [email, setEmail] = useState(HAS_DEMO_LOGIN ? DEMO_LOGIN.email : lastEmail);
+    useEffect(() => { lastEmail = email; }, [email]);
     const [password, setPassword] = useState(HAS_DEMO_LOGIN ? DEMO_LOGIN.password : '');
     const [name, setName] = useState('');
     const [success, setSuccess] = useState(null);
@@ -405,6 +411,8 @@ export default function LoginPage() {
                                 />
                             </div>
                         </div>
+
+                        {mode === 'login' && !IS_DEMO && <ForgotPassword email={email} />}
 
                         {/* Submit */}
                         <button

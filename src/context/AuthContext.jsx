@@ -21,8 +21,23 @@ import {
     onSnapshot
 } from 'firebase/firestore';
 import { auth, db, googleProvider, isFirebaseConfigured } from '../config/firebase';
+import { requestPasswordResetEmail } from '../utils/accountEmail';
 
 const AuthContext = createContext(null);
+
+/** Clyro tasarımlı sıfırlama e-postası; Hub gönderemezse Firebase'in düz e-postası. */
+async function sendResetEmail(email) {
+    const sent = await requestPasswordResetEmail(email);
+    if (sent === 'sent') return;
+    if (sent === 'limited') throw new Error('Çok sık denedin. Önce gelen kutuna bak, gelmediyse biraz sonra yeniden dene.');
+    auth.languageCode = 'tr';
+    try {
+        await sendPasswordResetEmail(auth, email);
+    } catch (err) {
+        if (err.code === 'auth/user-not-found') return; // Hesabın olup olmadığı söylenmez.
+        throw new Error(err.code === 'auth/invalid-email' ? 'Geçersiz e-posta adresi.' : 'E-posta gönderilemedi. Biraz sonra yeniden dene.');
+    }
+}
 
 const USERS_PATH = 'artifacts/talent-flow/public/data/users';
 
@@ -380,13 +395,17 @@ export function AuthProvider({ children }) {
                 if (_invitation) {
                     // User was deleted from Firestore but Auth account still exists.
                     // Send a password reset email so they can access their existing Auth account.
+                    let resetSent = true;
                     try {
-                        await sendPasswordResetEmail(auth, _emailLower);
+                        await sendResetEmail(_emailLower);
                         console.log('[Registration] Reinvite: password reset email sent to', _emailLower);
                     } catch (resetErr) {
+                        resetSent = false;
                         console.warn('[Registration] Reinvite: password reset failed:', resetErr.message);
                     }
-                    msg = '__EMAIL_REINVITE__Bu e-posta daha önce sisteme kayıtlıydı — davet kabul edildi. Şifre sıfırlama bağlantısı e-postana gönderildi. E-postanı kontrol et, yeni şifreni belirle ve giriş yap.';
+                    msg = '__EMAIL_REINVITE__Bu e-posta daha önce sisteme kayıtlıydı — davet kabul edildi. ' + (resetSent
+                        ? 'Şifre sıfırlama bağlantısı e-postana gönderildi. E-postanı kontrol et, yeni şifreni belirle ve giriş yap.'
+                        : 'Şifre sıfırlama e-postası gönderilemedi. Giriş ekranında "Şifremi unuttum" ile biraz sonra yeniden iste.');
                 } else {
                     msg = '__EMAIL_IN_USE__Bu e-posta adresi zaten kayıtlı. Mevcut hesabınla giriş yapmayı dene ya da şifreni sıfırla.';
                 }
@@ -403,18 +422,10 @@ export function AuthProvider({ children }) {
         }
     };
 
-    const resetPassword = async (email) => {
-        setLoading(true);
-        setError(null);
-        try {
-            await sendPasswordResetEmail(auth, email);
-            setLoading(false);
-            return true;
-        } catch (err) {
-            setError(err.message);
-            setLoading(false);
-            throw err;
-        }
+    // Giriş ekranının genel hata ve yükleniyor durumuna dokunmaz: sonucu çağıran bileşen kendi yerinde gösterir.
+    const resetPassword = (email) => {
+        setError(null); // Önceki "şifre yanlış" uyarısı kutunun yanında kalmasın.
+        return sendResetEmail(email);
     };
 
     const logout = () => signOut(auth);
