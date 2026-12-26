@@ -158,6 +158,7 @@ gerekirse: Google Hesabı → Güvenlik → **2 Adımlı Doğrulama** açık →
 | Secret   | `VITE_GEMINI_API_KEY`          | Gemini anahtarı (mevcut kalabilir)                       |
 | Secret   | `INTEGRATION_ENCRYPTION_KEY`   | Bu proje için yeni rastgele 32 bayt (betik üretir; sonra değiştirme) |
 | Secret   | `EMAIL_USER`, `EMAIL_PASS`     | Gmail adresi ve uygulama şifresi (mevcut kalabilir)      |
+| Secret   | `RESEND_API_KEY`               | Resend anahtarı (yalnız gönderim, clyrolabs.com); yoksa e-postalar Gmail'den gider |
 | Secret   | `AI_DAILY_TOKEN_LIMIT`, `AI_DAILY_GROUNDED_LIMIT` | İsteğe bağlı günlük AI tavanları (mevcut kalabilir) |
 | Variable | `FIREBASE_MESSAGING_SENDER_ID` | Web uygulaması yapılandırmasından                        |
 | Variable | `FIREBASE_APP_ID`              | Web uygulaması yapılandırmasından (`1:<numara>:web:…`)    |
