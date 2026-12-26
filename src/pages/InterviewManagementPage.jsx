@@ -1102,6 +1102,7 @@ export default function InterviewManagementPage() {
                             console.log('[createInterviewRecord] Token-fail nodemailer invite sent to:', selectedCandidate.email);
                         } catch (fbErr) {
                             console.warn('[createInterviewRecord] Token-fail nodemailer invite failed (non-blocking):', fbErr.message);
+                            alert('⚠️ Mülakat kaydedildi ama davet e-postası adaya gönderilemedi. Mülakat bağlantısını adaya kendiniz iletin.');
                         }
                     }
                 } else {
@@ -1248,6 +1249,7 @@ export default function InterviewManagementPage() {
                     console.log('[createInterviewRecord] Nodemailer candidate invite sent to:', selectedCandidate.email);
                 } catch (inviteErr) {
                     console.warn('[createInterviewRecord] Nodemailer candidate invite failed (non-blocking):', inviteErr.message);
+                    alert('⚠️ Mülakat kaydedildi ama davet e-postası adaya gönderilemedi. Mülakat bağlantısını adaya kendiniz iletin.');
                 }
             }
 

@@ -58,12 +58,15 @@ async function sendViaResend(key, { fromName, to, subject, html, replyTo, attach
         }),
         signal: AbortSignal.timeout(TIMEOUT_MS),
     }).catch((err) => {
+        log.error({ err: err?.message, sebep: err?.cause?.code }, '❌ Resend isteği tamamlanamadı');
         // Uçlar `error.code || error.message` gösteriyor; zaman aşımının kodu anlamsız bir sayı (23).
         throw new Error(err?.name === 'TimeoutError' ? 'E-posta servisi zamanında yanıt vermedi' : 'E-posta servisine ulaşılamadı');
     });
     if (res.ok) return;
     const body = await res.json().catch(() => null);
     const name = body?.name || '';
+    // Resend'in açıklaması yalnız günlüğe yazılır, kullanıcıya gitmez.
+    log.error({ status: res.status, name, aciklama: body?.message }, '❌ Resend gönderimi reddetti');
     if (name === 'daily_quota_exceeded' || name === 'monthly_quota_exceeded') {
         throw new Error(`${name === 'daily_quota_exceeded' ? 'Günlük' : 'Aylık'} e-posta gönderim sınırı doldu.`);
     }
@@ -72,7 +75,6 @@ async function sendViaResend(key, { fromName, to, subject, html, replyTo, attach
         await sleep(1000);
         return sendViaResend(key, { fromName, to, subject, html, replyTo, attachments }, false);
     }
-    log.error({ status: res.status, name }, '❌ Resend gönderimi reddetti');
     throw new Error(`E-posta servisi ${res.status} döndürdü`);
 }
 
