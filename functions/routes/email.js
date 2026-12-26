@@ -29,7 +29,6 @@
 // uploads dir, but lives next to the email code historically because the
 // support inbox + CV uploads share retention semantics.
 import { Router } from 'express';
-import nodemailer from 'nodemailer';
 import Imap from 'imap';
 import fs from 'fs';
 import path from 'path';
@@ -42,6 +41,7 @@ import { db, admin } from '../config/firebaseAdmin.js';
 // admin SDK which bypasses rules.
 import { fsGet, fsPatch, fsSet } from '../services/firestoreRest.js';
 import { childLogger } from '../services/logger.js';
+import { isMailConfigured, sendSystemMail } from '../services/mailer.js';
 const log = childLogger('email');
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
@@ -181,37 +181,25 @@ router.post('/api/send-invite', generalLimiter, requireAuth(['super_admin']), as
         return res.status(400).json({ error: 'Geçersiz email adresi.' });
     }
 
-    if (!process.env.EMAIL_USER || !process.env.EMAIL_PASS) {
-        log.error('❌ Email configuration missing in .env (EMAIL_USER or EMAIL_PASS)');
+    if (!isMailConfigured()) {
+        log.error('❌ Email configuration missing in .env (RESEND_API_KEY, or EMAIL_USER and EMAIL_PASS)');
         return res.status(500).json({ error: 'Sistem email yapılandırması eksik (.env kontrol edin).' });
     }
 
     try {
-        const transporter = nodemailer.createTransport({
-            host: 'smtp.gmail.com',
-            port: 465,
-            secure: true,
-            auth: {
-                user: process.env.EMAIL_USER,
-                pass: process.env.EMAIL_PASS
-            },
-            connectionTimeout: 10000,
-            greetingTimeout: 5000,
-            socketTimeout: 20000
-        });
-
         const brandingData = branding || {};
         const companyName = brandingData.companyName || 'Clyro Talent';
         const roleLabel = role === 'super_admin' ? 'Süper Admin' : role === 'department_user' ? 'Departman Kullanıcısı' : 'Recruiter';
 
         const mailOptions = {
-            from: `"Clyro Talent" <${process.env.EMAIL_USER}>`,
+            fromName: 'Clyro Talent',
+            replyTo: req.user.email || undefined,
             to: email,
             subject: `Clyro Talent'a Davet Edildin — ${roleLabel} | ${companyName}`,
             html: buildInviteEmailHtml({ companyName }, { inviteLink, role, invitedByName })
         };
 
-        await transporter.sendMail(mailOptions);
+        await sendSystemMail(mailOptions);
         log.info(`✉️ Invite email sent successfully to: ${email}`);
         res.json({ success: true, message: 'Davet maili başarıyla gönderildi.' });
     } catch (error) {
@@ -249,7 +237,7 @@ router.post('/api/send-feedback', generalLimiter, verifyFirebaseToken, requireAu
     if (!to || !feedbackText) return res.status(400).json({ error: 'Email ve geri bildirim metni gereklidir.' });
     if (!EMAIL_RE.test(to)) return res.status(400).json({ error: 'Geçersiz email adresi.' });
     if (typeof feedbackText !== 'string' || feedbackText.length > 10000) return res.status(400).json({ error: 'Geri bildirim metni geçersiz.' });
-    if (!process.env.EMAIL_USER || !process.env.EMAIL_PASS) {
+    if (!isMailConfigured()) {
         return res.status(500).json({ error: 'Sistem email yapılandırması eksik.' });
     }
 
@@ -298,13 +286,9 @@ ${position ? `<p style="margin:8px 0 0;font-size:12px;color:#64748B;">Başvurula
     }
 
     try {
-        const transporter = nodemailer.createTransport({
-            host: 'smtp.gmail.com', port: 465, secure: true,
-            auth: { user: process.env.EMAIL_USER, pass: process.env.EMAIL_PASS },
-            connectionTimeout: 10000, greetingTimeout: 5000, socketTimeout: 20000
-        });
-        await transporter.sendMail({
-            from: `"${fromName}" <${process.env.EMAIL_USER}>`,
+        await sendSystemMail({
+            fromName,
+            replyTo: req.user.email || undefined,
             to,
             subject: `Başvurunuz Hakkında Geri Bildirim — ${outcomeLabel}`,
             html,
@@ -322,19 +306,15 @@ router.post('/api/send-interview-invite', generalLimiter, verifyFirebaseToken, r
     if (!to || !html) return res.status(400).json({ error: 'Email ve HTML içerik gereklidir.' });
     if (!EMAIL_RE.test(to)) return res.status(400).json({ error: 'Geçersiz email adresi.' });
     if (typeof html !== 'string' || html.length > 200000) return res.status(400).json({ error: 'HTML içerik geçersiz.' });
-    if (!process.env.EMAIL_USER || !process.env.EMAIL_PASS) {
+    if (!isMailConfigured()) {
         return res.status(500).json({ error: 'Sistem email yapılandırması eksik.' });
     }
     const b = branding || { companyName: 'Clyro Talent', primaryColor: '#1E3A8A' };
     const fromName = (b.companyName || 'Clyro Talent').slice(0, 100);
     try {
-        const transporter = nodemailer.createTransport({
-            host: 'smtp.gmail.com', port: 465, secure: true,
-            auth: { user: process.env.EMAIL_USER, pass: process.env.EMAIL_PASS },
-            connectionTimeout: 10000, greetingTimeout: 5000, socketTimeout: 20000
-        });
         const mailOptions = {
-            from: `"${fromName}" <${process.env.EMAIL_USER}>`,
+            fromName,
+            replyTo: req.user.email || undefined,
             to,
             subject: (subject || `Mülakat Davetiniz — ${candidateName || 'Aday'}`).slice(0, 200),
             html,
@@ -346,7 +326,7 @@ router.post('/api/send-interview-invite', generalLimiter, verifyFirebaseToken, r
                 contentType: 'text/calendar; charset=utf-8; method=REQUEST',
             }];
         }
-        await transporter.sendMail(mailOptions);
+        await sendSystemMail(mailOptions);
         log.info(`✉️ Interview invite sent to: ${to}`);
         res.json({ success: true });
     } catch (error) {
@@ -367,7 +347,7 @@ router.post('/api/send-info-request', generalLimiter, verifyFirebaseToken, requi
     if (recruiterEmail && (!emailRe.test(recruiterEmail) || /[\r\n]/.test(recruiterEmail))) {
         return res.status(400).json({ error: 'Geçersiz recruiter email adresi.' });
     }
-    if (!process.env.EMAIL_USER || !process.env.EMAIL_PASS) {
+    if (!isMailConfigured()) {
         return res.status(500).json({ error: 'Sistem email yapılandırması eksik.' });
     }
     const b = branding || { companyName: 'Clyro Talent', primaryColor: '#1E3A8A' };
@@ -386,7 +366,7 @@ router.post('/api/send-info-request', generalLimiter, verifyFirebaseToken, requi
                     sessionId: sessionId || null,
                     candidateEmail: to,
                     candidateName,
-                    recruiterEmail: recruiterEmail || process.env.EMAIL_USER || '',
+                    recruiterEmail: recruiterEmail || req.user.email || '',
                     recruiterName: recruiterName || '',
                     position: position || '',
                     requestMessage: requestMessage || '',
@@ -414,14 +394,9 @@ router.post('/api/send-info-request', generalLimiter, verifyFirebaseToken, requi
             </div>
             <p style="color:#94A3B8;">Saygılarımızla, <strong>${recruiterName || 'İK Ekibi'}</strong></p>
         </body></html>`;
-        const transporter = nodemailer.createTransport({
-            host: 'smtp.gmail.com', port: 465, secure: true,
-            auth: { user: process.env.EMAIL_USER, pass: process.env.EMAIL_PASS },
-            connectionTimeout: 10000, greetingTimeout: 5000, socketTimeout: 20000,
-        });
-        await transporter.sendMail({
-            from: `"${fromName}" <${process.env.EMAIL_USER}>`,
-            replyTo: recruiterEmail || process.env.EMAIL_USER,
+        await sendSystemMail({
+            fromName,
+            replyTo: recruiterEmail || req.user.email || process.env.EMAIL_USER,
             to,
             subject: `Bilgi Talebi — ${position || 'Başvurunuz'} [#${requestId}]`,
             html,
@@ -686,13 +661,12 @@ router.post('/api/send-participant-invite', generalLimiter, requireAuth(), async
     }
     if (!joinLink) return res.status(400).json({ error: 'joinLink gereklidir.' });
     try {
-        const transporter = nodemailer.createTransport({
-            service: 'gmail',
-            auth: { user: process.env.EMAIL_USER, pass: process.env.EMAIL_PASS },
-        });
-        const results = await Promise.allSettled(participants.map(email =>
-            transporter.sendMail({
-                from: `"Clyro Talent" <${process.env.EMAIL_USER}>`,
+        // Tek tek: Resend'in saniyelik istek sınırı Hub ve CX ile ortak (liste en fazla 10 kişi).
+        const results = [];
+        for (const email of participants) {
+            results.push(...await Promise.allSettled([sendSystemMail({
+                fromName: 'Clyro Talent',
+                replyTo: req.user.email || undefined,
                 to: email,
                 subject: `Mülakat Daveti — ${candidateName || 'Aday'} ile Görüşme`,
                 html: `
@@ -705,8 +679,8 @@ router.post('/api/send-participant-invite', generalLimiter, requireAuth(), async
                         <p style="color:#64748B;font-size:12px;margin-top:24px;">Bu e-posta Clyro Talent tarafından otomatik gönderilmiştir.<br>Oturum ID: ${sessionId}</p>
                     </div>
                 `,
-            })
-        ));
+            })]));
+        }
         const failed = results.filter(r => r.status === 'rejected').map(r => r.reason?.message);
         if (failed.length > 0) log.warn({ err: failed }, '⚠️ Bazı katılımcı davetleri gönderilemedi');
         res.json({ success: true, sent: results.filter(r => r.status === 'fulfilled').length, failed: failed.length });

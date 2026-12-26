@@ -68,7 +68,7 @@ export const requireAuth = (allowedRoles = ALLOWED_ROLES) => async (req, res, ne
         if (!allowedRoles.includes(role)) {
             return res.status(403).json({ error: 'Insufficient permissions.' });
         }
-        req.user = { uid: decoded.uid, role };
+        req.user = { uid: decoded.uid, role, email: decoded.email || '' };
         next();
     } catch {
         return res.status(401).json({ error: 'Invalid or expired token.' });

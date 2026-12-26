@@ -95,7 +95,11 @@ jobs:
           if [ -z "$AI_DAILY_TOKEN_LIMIT" ] || [ -z "$AI_DAILY_GROUNDED_LIMIT" ]; then
             echo "::warning::Günlük AI bütçe freni KAPALI — AI_DAILY_TOKEN_LIMIT / AI_DAILY_GROUNDED_LIMIT secret'ları boş." 
           fi
+          if [ -z "$RESEND_API_KEY" ]; then
+            echo "::warning::RESEND_API_KEY yok — aday e-postaları noreply@clyrolabs.com yerine EMAIL_USER Gmail hesabından gidecek."
+          fi
         env:
+          RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
           FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
           VITE_FIREBASE_API_KEY: ${{ secrets.VITE_FIREBASE_API_KEY }}
           EMAIL_USER: ${{ secrets.EMAIL_USER }}
@@ -156,7 +160,7 @@ jobs:
       # CORS izin listesi (middleware/cors.js).
       - name: Create functions/.env
         run: |
-          printf 'EMAIL_USER=%s\nEMAIL_PASS=%s\nGEMINI_API_KEY=%s\nVITE_FIREBASE_API_KEY=%s\nINTEGRATION_ENCRYPTION_KEY=%s\nAI_DAILY_TOKEN_LIMIT=%s\nAI_DAILY_GROUNDED_LIMIT=%s\nVITE_FIREBASE_PROJECT_ID=%s\nVITE_FIREBASE_STORAGE_BUCKET=%s\nAPP_URL=%s\nAUDIO_FALLBACK_ENABLED=%s\n' \
+          printf 'EMAIL_USER=%s\nEMAIL_PASS=%s\nGEMINI_API_KEY=%s\nVITE_FIREBASE_API_KEY=%s\nINTEGRATION_ENCRYPTION_KEY=%s\nAI_DAILY_TOKEN_LIMIT=%s\nAI_DAILY_GROUNDED_LIMIT=%s\nVITE_FIREBASE_PROJECT_ID=%s\nVITE_FIREBASE_STORAGE_BUCKET=%s\nAPP_URL=%s\nAUDIO_FALLBACK_ENABLED=%s\nRESEND_API_KEY=%s\n' \
             "$EMAIL_USER" \
             "$EMAIL_PASS" \
             "$VITE_GEMINI_API_KEY" \
@@ -168,6 +172,7 @@ jobs:
             "$STORAGE_BUCKET" \
             "$APP_URL" \
             "$AUDIO_FALLBACK_ENABLED" \
+            "$RESEND_API_KEY" \
             > functions/.env
           echo "✅ functions/.env oluşturuldu:"
           sed 's/=.*/=***/' functions/.env
@@ -196,6 +201,9 @@ jobs:
           # KAPALI kalır; yalnız "uygulama içi mülakat" ek paketi alan
           # müşteride `true` yapılır. Bkz. functions/services/audioFallback.js.
           AUDIO_FALLBACK_ENABLED: ${{ vars.AUDIO_FALLBACK_ENABLED }}
+          # Varsa sistem e-postaları noreply@clyrolabs.com'dan gider; yoksa
+          # EMAIL_USER Gmail hesabından. Bkz. functions/services/mailer.js.
+          RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
 
       # Anahtar dosyası env üzerinden yazılıyor (önceden `echo '${{ … }}'`):
       # JSON'daki bir tek tırnak kabuğu bozabiliyordu. Ardından anahtarın
