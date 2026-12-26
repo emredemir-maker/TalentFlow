@@ -1029,6 +1029,7 @@ export default function InterviewManagementPage() {
             const platformJoinLink = `${window.location.origin}/join/${sessionId}`;
             let meetLink = platformJoinLink;
             let calendarEventLink = null;
+            let inviteFailed = false;
 
             const newSession = {
                 id: sessionId,
@@ -1102,7 +1103,7 @@ export default function InterviewManagementPage() {
                             console.log('[createInterviewRecord] Token-fail nodemailer invite sent to:', selectedCandidate.email);
                         } catch (fbErr) {
                             console.warn('[createInterviewRecord] Token-fail nodemailer invite failed (non-blocking):', fbErr.message);
-                            alert('⚠️ Mülakat kaydedildi ama davet e-postası adaya gönderilemedi. Mülakat bağlantısını adaya kendiniz iletin.');
+                            inviteFailed = true;
                         }
                     }
                 } else {
@@ -1194,16 +1195,19 @@ export default function InterviewManagementPage() {
                                 organizer:   { name: userProfile?.displayName || '', email: userProfile?.email || '' },
                                 attendee:    { name: selectedCandidate.name, email: selectedCandidate.email },
                             });
-                            await sendDirectEmail({
+                            const sent = await sendDirectEmail({
                                 to:      selectedCandidate.email,
                                 subject: `Mülakat Davetiniz: ${newSession.title}`,
                                 html:    candidateHtml,
                                 ics:     candidateICS,
                                 replyTo: userProfile?.email || null,
                             });
+                            // sendDirectEmail hata fırlatmaz, sonucu döner.
+                            if (!sent.success) throw new Error(sent.error);
                             console.log('[createInterviewRecord] Candidate invite email sent to:', selectedCandidate.email);
                         } catch (candidateEmailErr) {
                             console.warn('[createInterviewRecord] Candidate invite email failed (non-blocking):', candidateEmailErr.message);
+                            inviteFailed = true;
                         }
                     }
                 }
@@ -1249,7 +1253,7 @@ export default function InterviewManagementPage() {
                     console.log('[createInterviewRecord] Nodemailer candidate invite sent to:', selectedCandidate.email);
                 } catch (inviteErr) {
                     console.warn('[createInterviewRecord] Nodemailer candidate invite failed (non-blocking):', inviteErr.message);
-                    alert('⚠️ Mülakat kaydedildi ama davet e-postası adaya gönderilemedi. Mülakat bağlantısını adaya kendiniz iletin.');
+                    inviteFailed = true;
                 }
             }
 
@@ -1308,6 +1312,10 @@ export default function InterviewManagementPage() {
                 }
             }
 
+            // Uyarı kayıttan sonra: alert sekmeyi bekletir, önce gösterilirse mülakat kaydedilmeden kaybolabilir.
+            if (inviteFailed) {
+                alert('⚠️ Mülakat kaydedildi ama davet e-postası adaya gönderilemedi. Mülakat bağlantısını adaya kendiniz iletin.');
+            }
             setSaveStatus('success');
             addNotification({
                 title: 'Mülakat Planlandı',
